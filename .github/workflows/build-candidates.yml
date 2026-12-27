@@ -96,6 +96,7 @@ jobs:
           git clone https://github.com/lancachenet/ubuntu.git
           cd ubuntu
           git checkout "${REF}"
+          bash "${GITHUB_WORKSPACE}/scripts/use-ecr-ubuntu-base.sh" Dockerfile
 
           # Upstream's own Dockerfile already runs `apt-get upgrade` right
           # after FROM to pick up Ubuntu security patches at build time, but
