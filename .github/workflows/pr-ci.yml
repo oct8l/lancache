@@ -529,6 +529,7 @@ jobs:
           set -euo pipefail
           git clone https://github.com/lancachenet/ubuntu.git
           cd ubuntu
+          bash "${GITHUB_WORKSPACE}/scripts/use-ecr-ubuntu-base.sh" Dockerfile
           docker buildx build --platform linux/amd64 \
             --cache-from "type=registry,ref=${REGISTRY}/lancache-ubuntu:buildcache" \
             -t lancache-ubuntu:fork-local --load .

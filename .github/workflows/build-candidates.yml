@@ -96,6 +96,7 @@ jobs:
           git clone https://github.com/lancachenet/ubuntu.git
           cd ubuntu
           git checkout "${REF}"
+          bash "${GITHUB_WORKSPACE}/scripts/use-ecr-ubuntu-base.sh" Dockerfile
 
           # Upstream's own Dockerfile already runs `apt-get upgrade` right
           # after FROM to pick up Ubuntu security patches at build time, but
@@ -253,12 +254,31 @@ jobs:
           git clone https://github.com/lancachenet/sniproxy.git
           cd sniproxy
           git checkout "${REF}"
+
+          # Upstream installs sniproxy on alpine:latest without upgrading the
+          # packages already in that image, so fixes Alpine has published
+          # (e.g. CVE-2026-124747 in busybox) stay out until Docker Hub's
+          # alpine image is rebuilt. Add `apk upgrade`, with the same daily
+          # cache-bust as the lancachenet/ubuntu step above.
+          apk_anchor=$'RUN\tapk update \\'
+          matches=$(grep -c -F -x "${apk_anchor}" Dockerfile) || true
+          if [ "${matches}" -ne 1 ]; then
+            echo "::error::expected exactly 1 line matching '${apk_anchor}' in Dockerfile, found ${matches}" >&2
+            exit 1
+          fi
+          sed -i \
+            -e '/^RUN\tapk update \\$/i ARG CACHEBUST=0' \
+            -e 's/^RUN\tapk update \\$/RUN\t: "cachebust=${CACHEBUST}" \&\& apk update \\\n\t\&\& apk upgrade \\/' \
+            Dockerfile
+          cat Dockerfile
+
           push_flag="--push"; load_flag=""
           if [ "${DO_PUSH}" != "true" ]; then push_flag=""; load_flag="--load"; PLATFORMS="linux/amd64"; fi
           docker buildx build \
             --platform "${PLATFORMS}" \
             --cache-from "type=registry,ref=${REGISTRY}/lancache-sniproxy:buildcache" \
             --cache-to "type=registry,ref=${REGISTRY}/lancache-sniproxy:buildcache,mode=max" \
+            --build-arg "CACHEBUST=$(date -u +%Y%m%d)" \
             -t "${REGISTRY}/lancache-sniproxy:${{ inputs.image_tag }}" \
             ${push_flag} ${load_flag} \
             --metadata-file /tmp/meta-sniproxy.json .
